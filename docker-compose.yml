@@ -1,0 +1,35 @@
+services:
+  db:
+    image: pgvector/pgvector:0.8.7-pg16
+    environment:
+      POSTGRES_DB: jobmatcher
+      POSTGRES_USER: jobmatcher
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example)}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jobmatcher -d jobmatcher"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # No "ports": Postgres is only reachable from the app container and via
+    # `docker compose exec db psql`.
+
+  app:
+    build: .
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_DB: jobmatcher
+      POSTGRES_USER: jobmatcher
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example)}
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./data:/app/data:ro
+
+volumes:
+  pgdata:

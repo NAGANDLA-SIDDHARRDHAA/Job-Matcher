@@ -15,7 +15,7 @@ work_type=formatted_work_type. All other columns are ignored.
 - 4,673 rows duplicate an earlier row on title+company+location+description.
 - Missing: company_name 1,719; description 7; title, location, listed_time 0.
 - Descriptions: median 3,435 chars, p99 9,959; 149 shorter than 100 chars (7 blank).
-- listed_time is epoch milliseconds. See "Date range" below.
+- listed_time is epoch milliseconds. See "Known limitations", item 2.
 - U+2028 in 22 rows; U+2029 and NBSP in 0 rows. 24 rows contain HTML tags.
 - "Job description" at the start of a description: 7,336 rows (89 glued to a capital letter).
 - Glued sentence boundaries: ".Capital" in 64,346 rows (52%), ":Capital" in 23,515 rows (19%).
