@@ -50,11 +50,12 @@ COLUMN_MAP = {
 # re-running the whole sample. Case-insensitive, word boundaries. A title is "tech" if it
 # matches TECH_TITLE_RE and does not match TECH_EXCLUDE_RE.
 TECH_TITLE_RE = (
+    r"(?<!\w)\.net\b|"  # \b cannot sit before a dot, so ".net" needs its own lookbehind
     r"\b(?:software|developer|programmer analyst|devops|sre|site reliability|"
     r"full[ -]?stack|front[ -]?end|back[ -]?end|machine learning|ml engineer|ai engineer|"
     r"data (?:engineer|scientist|analyst|architect)|cloud (?:engineer|architect)|"
     r"qa (?:engineer|automation|analyst)|sdet|python|java|javascript|typescript|react|"
-    r"node\.?js|\.net|sql|database|cyber ?security|information security|"
+    r"node\.?js|sql|database|cyber ?security|information security|"
     r"(?:software|it|network|cloud) systems? engineer|systems? administrator|"
     r"network engineer|it support|desktop support|help ?desk|web developer|"
     r"mobile developer|android|ios|solutions? architect)\b"
