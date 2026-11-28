@@ -1,0 +1,114 @@
+# Learning notes
+
+## Phase 0: data audit and sampling
+
+### What was built and why
+- `scripts/audit_data.py` reads the whole CSV with pandas and measures things the project
+  depends on (duplicates, missing values, timestamp unit and range, odd characters, glued text,
+  location formats). Why: the brief listed facts seen in one row. Measuring them first avoids
+  building the normaliser and the recency score on guesses.
+- `scripts/make_sample.py` cleans the data, flags tech titles with a frozen regex, builds a
+  20,000-row sample (all tech rows + a random slice of the rest, `random_state=42`) and splits it
+  into batch A and batch B. Why a sample: the full file is 493 MB and 124k rows, too slow to
+  embed on a laptop CPU for every experiment. Why batches: to test incremental updates (insert,
+  update, unchanged, expire) in Phase 2.
+- `docs/data_decisions.md` records every decision with the number that justified it.
+
+### Key trade-offs
+- Tech + random rest vs tech-only. Tech-only is smaller and denser with relevant jobs, but an
+  index with no other industries makes search look better than it would on real data. Mixed
+  gives realistic distractors (nursing, retail), but about 59% of the sample is non-tech, so a
+  tech query has fewer relevant jobs to find.
+- Dedupe before sampling. 4,673 rows were exact duplicates on title+company+location+description.
+  Keeping them would put copies in the index, waste embedding time and let one job fill the
+  top 10. Cost: rows that look the same but are different postings (same job in two cities with
+  the same text, location differs so they stay) are kept, but a repost with an identical location
+  is dropped.
+- Stratified batch split. Batches A and B are split by the tech flag, so both keep about the same
+  tech share (41.2% to 41.3%). Without it, a random split could change the mix and make an
+  incremental-update result hard to compare. Only the tech flag is stratified, to keep the code
+  simple to explain.
+- Title regex for "tech". Simple and easy to explain, but it is a heuristic. It misses
+  functional-IT roles (Workday, SAP) and has a few false positives. It is only used to build the
+  sample, not for search.
+
+### 3 hardest interview questions
+1. "How do you know your sample represents the data?" It does not, on purpose. It over-represents
+   tech roles (41% vs 6.9% in the cleaned data) because the project targets tech jobs, and the
+   rest is a seeded random slice. Results apply to this mix. Dates are also narrow (all within
+   about 15 days), so recency cannot be evaluated.
+2. "Why drop duplicates and how did you define a duplicate?" Same title, company, location and
+   description. They add no information, cost embedding time and crowd out results. job_id was
+   already unique, so the duplicates are reposts, not repeated rows. A near-duplicate with a
+   small edit is not removed; the content hash in Phase 2 handles edits.
+3. "How do you make the sample reproducible, and how do you test it?" A fixed `random_state=42`
+   everywhere, the same input and the same pandas version give identical files. I ran the script
+   twice and compared file hashes. A different pandas version might pick different random rows.
+
+### Functions to re-implement from memory
+- `is_tech(titles)`: regex match with an exclude regex.
+- `take(df, frac)`: stratified random fraction by the tech flag (group, then sample).
+- The batch B construction in `main()`: hold out new rows, drop some A rows, edit some, combine.
+- The dedup condition: `df.duplicated(subset=[...], keep="first")`.
+
+## Phase 1: Docker, schema, DB connection, /health
+
+### What was built and why
+- `docker-compose.yml`: a `db` service (pgvector/pgvector:0.8.7-pg16, named volume, healthcheck)
+  and an `app` service that starts only when the database is healthy. Postgres has no published
+  port. `POSTGRES_PASSWORD` must be set (compose stops with a message if it is missing).
+- `Dockerfile`: two stages. The builder makes a virtualenv (CPU-only torch first, then
+  requirements.txt) and downloads the embedding model. The runtime image copies the venv and
+  the model, then the app code last, and runs as a non-root user. `HF_HUB_OFFLINE=1` at runtime.
+- `sql/schema.sql`: the `jobs` table, the extension, and three indexes. It is mounted into
+  `/docker-entrypoint-initdb.d`, so Postgres runs it once, on an empty data volume.
+- `app/config.py` (env vars only), `app/db.py` (psycopg 3 pool + `SELECT 1` check),
+  `app/embeddings.py` (load the model once), `app/main.py` (lifespan + `GET /health`).
+- Why: one command brings up the same environment on any machine, and /health gives every later
+  phase a quick way to tell "the service is broken" from "my query is wrong".
+
+### Key trade-offs
+- Model baked into the image vs downloaded at first start. Baked: works offline, same model every
+  time, but a bigger image and a slow first build. Downloaded: small image, but the first start
+  needs internet and can fail.
+- Schema through `initdb.d` vs migrations at app start. initdb.d is tiny and easy to explain, but
+  it runs only on an empty volume, so a schema change means `docker compose down -v` (data loss).
+  Real migrations are the fix once the schema changes often, and are out of scope here.
+- `search_tsv` as a generated stored column vs a trigger. Generated: no code to keep in sync, always
+  correct. Cost: the expression is fixed in the schema, and `description` must already be the
+  normalised text, because the column is built from it.
+- 'english' text-search configuration: it stems words ("developers" matches "developer") and drops
+  stop words ("the", "and"). Good for prose. Cost: stemming is built for English prose, so it can
+  conflate or mangle tech terms (not yet measured on this data), and a query made only of stop
+  words matches nothing. Phase 3 must call `websearch_to_tsquery('english', ...)` with
+  the SAME configuration, or stems will not line up.
+- Connection pool vs one connection per request. A pool reuses connections and bounds how many
+  the database sees (min 1, max 5). `check=ConnectionPool.check_connection` drops dead connections.
+- Fail fast: if the model cannot load or the DB is unreachable at startup, the app exits instead
+  of serving a half-working /health.
+- HNSW is created in the schema, before data is loaded. Inserts are a bit slower than building the
+  index after a bulk load. At 20k rows that cost is small.
+
+### 3 hardest interview questions
+1. "Why a connection pool, and why a plain `def` health endpoint?" A new connection to Postgres
+   costs a TCP and auth handshake per request, and unbounded connections can exhaust the server.
+   The pool reuses a few. A plain `def` endpoint runs in FastAPI's threadpool, so the blocking
+   psycopg call does not stall the event loop.
+2. "What does HNSW trade off, and what are m and ef_construction?" HNSW is an approximate nearest
+   neighbour graph: faster than scanning every row, but it can miss the true nearest neighbours
+   (recall below 100%). `m` is how many links each node keeps; `ef_construction` is how wide the
+   build-time search is. Bigger values give better recall and slower builds and larger indexes. I
+   use pgvector's defaults (m = 16, ef_construction = 64); `hnsw.ef_search` tunes the query side.
+3. "How do you make the container build fast and reproducible?" Dependencies are installed before
+   the code is copied, so editing code reuses the cached layers; direct dependencies and the
+   database image are pinned; the model is downloaded at build time and the runtime is offline, so a
+   restart cannot silently pick up a different model. Limits: transitive dependencies are not
+   pinned, and `python:3.12-slim` is a floating tag.
+
+### Files and functions to explain from memory
+- `sql/schema.sql`: every column, the generated `search_tsv`, why each index exists.
+- `docker-compose.yml`: `healthcheck`, `depends_on: condition: service_healthy`, the named volume,
+  and why the password uses `${POSTGRES_PASSWORD:?...}`.
+- `Dockerfile`: why two stages, why dependencies before code, why the model is baked in.
+- `app/main.py`: the `lifespan` function and the `/health` logic (200 vs 503).
+- `app/db.py`: `create_pool` and `check_db`.

@@ -13,8 +13,21 @@ Docker, pytest.
 ## Data
 This repo does not include the dataset. Download "LinkedIn Job Postings 2023-2024" from Kaggle
 (check its license on the Kaggle page) and place postings.csv at data/raw/postings.csv.
-The data folder is git-ignored. Sampling steps are documented in docs/data_decisions.md once
-Phase 0 is done.
+The data folder is git-ignored. Sampling steps are documented in docs/data_decisions.md.
 
 ## Run
-Coming after Phase 1.
+Needs Docker (Docker Desktop on Windows).
+
+```
+cp .env.example .env          # then edit .env and set POSTGRES_PASSWORD
+docker compose up --build     # first build downloads PyTorch (CPU) and the embedding model
+curl http://localhost:8000/health
+```
+`/health` returns `{"status":"ok","db":true,"model_loaded":true}` (HTTP 503 if the database
+or the model is not available). Swagger docs: http://localhost:8000/docs
+
+Open a SQL shell: `docker compose exec db psql -U jobmatcher -d jobmatcher`
+Run the tests: `docker compose run --rm app python -m pytest -q`
+Stop: `docker compose down` keeps the database. `docker compose down -v` deletes it, and is
+needed to re-apply sql/schema.sql or to change POSTGRES_PASSWORD (both only take effect on a
+fresh volume). Postgres is not published on a host port.
