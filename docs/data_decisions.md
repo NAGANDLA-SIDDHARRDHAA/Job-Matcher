@@ -42,7 +42,14 @@ Excluded: business developer, content developer, real estate developer, product 
 Changes from the first draft: dropped bare "systems engineer" and bare "programmer" (kept
 "programmer analyst"), added the exclusions, added desktop support, help desk and solutions
 architect.
-Result on the 119,028 cleaned rows: 8,216 tech rows (6.9%).
+Result on the 119,028 cleaned rows: 8,250 tech rows (6.9%).
+
+`.net` fix: a `\b` cannot sit before a dot, so the first version of the regex missed titles
+where ".NET" follows a space or starts the title. 195 cleaned titles contain ".net"; 34 were
+not flagged (e.g. ".Net Architect", ".NET Consultant"). That is above the agreed threshold of
+about 30, so `.net` now has its own alternative with `(?<!\w)` and all 195 are flagged. The
+fix added exactly those 34 rows (8,216 to 8,250). The spot checks below were done before this
+fix; the fix only adds .NET titles, so they were not repeated.
 
 Spot checks (hand review by the assistant, estimates only, not a measured precision):
 - First draft, 40 random matches: about 4 to 6 looked non-software (Content Developer, Piping
@@ -53,7 +60,7 @@ Spot checks (hand review by the assistant, estimates only, not a measured precis
   titles plus a keyword scan of descriptions suggests about 1 to 2 of 10 were not software or
   IT (e.g. "Solutions Architect, Business Consultant"), the rest were IT or pre-sales roles.
   Kept. 263 rows match "solutions architect"; 251 of them matched nothing else.
-- The user reviewed the lists before the regex was frozen. No more regex rounds.
+- No more regex rounds after this.
 
 Known misses (false negatives): functional-IT roles are not flagged, for example Workday HCM
 and SAP implementation or functional consultants, and some IT-adjacent titles with no listed
@@ -63,24 +70,25 @@ non-tech rows and are found by search if relevant.
 
 ## Sampling (option A)
 Sample = all tech rows + a random slice of the non-tech rows up to 20,000 rows,
-`random_state=42`. Result: 20,000 rows = 8,216 tech (41.1%) + 11,784 non-tech.
+`random_state=42`. Result: 20,000 rows = 8,250 tech (41.2%) + 11,750 non-tech.
 Reproducible: two runs gave identical files (md5 of all four CSVs matched).
 Why not tech-only: an all-tech index is unrealistic and makes retrieval look better than it
 is. Why not stratify the rest: simplest to explain; the owner chose this.
 
 ## Batch A / batch B (incremental update demo)
-Splits are stratified by the tech flag, so every batch keeps the same 41.1% tech share.
-- Batch A (initial load): 18,000 rows (7,394 tech).
-- Batch B: 19,100 rows (7,846 tech) =
+Splits are stratified by the tech flag, so every batch keeps about the same tech share
+(41.2% to 41.3%).
+- Batch A (initial load): 18,000 rows (7,425 tech, 41.2%).
+- Batch B: 19,100 rows (7,879 tech, 41.3%) =
   16,245 unchanged + 855 edited + 2,000 new.
-- Missing from B (in A only): 900 rows. Loading B after A should insert 2,000, update 855,
+- Missing from B (in A only): 900 rows (371 tech). Loading B after A should insert 2,000, update 855,
   leave 16,245 unchanged, and (with the stale window set to 0 days) expire 900.
 - Edits are synthetic: the sentence " Update: this role now includes a signing bonus." is
   appended to the description of the edited rows. `batch_b_manifest.csv` lists each
   external_id with change = new, edited or missing.
 
 ## REFERENCE_DATE
-The latest posted_at in the sample: 2024-04-20 (2024-04-20 00:26:56 UTC). Recency in the
+The latest posted_at in the sample: 2024-04-20 (2024-04-20 00:26:28 UTC). Recency in the
 reranker is computed against this date, not today's date.
 
 ## Known limitations
