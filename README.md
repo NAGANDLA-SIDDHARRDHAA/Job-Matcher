@@ -31,3 +31,21 @@ Run the tests: `docker compose run --rm app python -m pytest -q`
 Stop: `docker compose down` keeps the database. `docker compose down -v` deletes it, and is
 needed to re-apply sql/schema.sql or to change POSTGRES_PASSWORD (both only take effect on a
 fresh volume). Postgres is not published on a host port.
+
+## Load data (Phase 2)
+Needs the sample files in data/sample (see docs/data_decisions.md). The folder is mounted read-only.
+```
+docker compose run --rm app python scripts/load_data.py data/sample/batch_a.csv
+docker compose run --rm app python scripts/load_data.py data/sample/batch_b.csv --stale-days 0
+```
+Running the same file twice embeds nothing. `--stale-days N` expires jobs not seen for N days
+(default 14; 0 means "not seen in this run"). `--limit N` reads only N rows and skips expiry.
+Batch A takes minutes on CPU, because every row is embedded.
+
+Measured on the maintainer's Windows laptop (Docker Desktop), not a benchmark for your machine:
+- Batch A, first full run: inserted 14,000, unchanged 4,000, embedded 14,000 in 424.3 s (about 33
+  rows/s), total 607.9 s. This run resumed an earlier interrupted one, so it is NOT a cold-load time.
+- Batch A again: unchanged 18,000, embedded 0, 111.6 s total (95.8 s preparing rows).
+- Batch B with `--stale-days 0`: inserted 2,000, updated 855, unchanged 16,245, embedded 2,855
+  (61.1 s, about 47 rows/s), expired 900, active 20,000 before expiry and 19,100 after. Run again:
+  unchanged 19,100, embedded 0.

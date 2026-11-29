@@ -101,3 +101,7 @@ reranker is computed against this date, not today's date.
    and configurable, and eval results should not be used to claim recency works.
 3. Tech flag is a title heuristic (see spot checks and known misses).
 4. Edited jobs in batch B are synthetic edits, not real changes.
+5. About 1% of descriptions keep a glued "Job description" prefix. The normaliser strips the
+   prefix only when no letter follows it directly (for example "Job descriptionBuild" stays).
+6. A re-run with no changes still takes about 2 minutes (111.6 s on the maintainer's laptop, 95.8 s
+   of it preparing rows), because every row is re-normalised and its skills recomputed on every run.
