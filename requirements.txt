@@ -4,7 +4,7 @@
 # torch: the Dockerfile installs torch FIRST from the CPU-only index
 #   pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu
 # and this file then only needs to see torch==2.15.0 already satisfied (the CPU wheel is
-# 2.15.0+cpu). If you install this file on its own, pip takes the default (much larger) wheel.
+# 2.15.0+cpu). The version in the Dockerfile RUN line and the one below MUST match. If you install this file on its own, pip takes the default (much larger) wheel.
 fastapi==0.165.0
 uvicorn==0.55.0
 pydantic==2.14.4
@@ -14,5 +14,7 @@ sentence-transformers==6.3.0
 transformers==5.24.1
 torch==2.15.0
 numpy==2.5.5
+pandas==3.1.1
+pgvector==0.5.1
 pytest==9.2.0
 httpx==0.29.0

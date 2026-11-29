@@ -1,0 +1,162 @@
+# Curated skills list. One skill per line: canonical|alias|alias ...
+# Matching is case-insensitive with word-boundary-style rules (see app/skills.py), EXCEPT the
+# names that have a context rule in SPECIAL_RULES in app/skills.py (those use the rule, and
+# only their aliases here are matched generically).
+# Languages
+python
+java
+javascript
+typescript
+c++|cpp
+c#|csharp
+go|golang
+rust
+kotlin
+swift
+scala
+ruby
+php
+r
+c
+sql|t-sql|pl/sql|plsql
+bash|shell scripting
+powershell
+perl
+matlab
+objective-c
+cobol
+abap
+# Web and back end
+node.js|nodejs|node js
+react|reactjs|react.js
+angular|angularjs
+vue.js|vuejs|vue
+next.js|nextjs
+django
+flask
+fastapi
+spring
+spring boot
+.net|dotnet|.net core
+asp.net
+express.js|expressjs
+rest
+graphql
+html|html5
+css|css3
+jquery
+tailwind|tailwindcss
+ruby on rails
+laravel
+grpc
+microservices
+# Data and ML
+pandas
+numpy
+scikit-learn|sklearn
+tensorflow
+pytorch
+keras
+spark|pyspark
+hadoop
+kafka
+airflow
+dbt
+snowflake
+databricks
+tableau
+power bi|powerbi
+looker
+etl
+data warehousing|data warehouse
+machine learning
+deep learning
+nlp|natural language processing
+computer vision
+llm|llms|large language models
+generative ai|genai
+mlops
+a/b testing|ab testing
+opencv
+hugging face|huggingface
+xgboost
+# Databases
+postgresql|postgres
+mysql
+sql server|mssql
+oracle
+mongodb
+redis
+elasticsearch|elastic search
+cassandra
+dynamodb
+sqlite
+neo4j
+pgvector
+nosql
+bigquery
+redshift
+# Cloud and devops
+aws|amazon web services
+azure
+gcp|google cloud
+docker
+kubernetes|k8s
+terraform
+ansible
+jenkins
+ci/cd|cicd
+github actions
+gitlab
+github
+git
+linux
+unix
+prometheus
+grafana
+datadog
+cloudformation
+serverless
+lambda
+nginx
+devops
+sre|site reliability
+# Security and networking
+cybersecurity|cyber security
+penetration testing|pentesting
+siem
+splunk
+owasp
+iam|identity and access management
+tcp/ip
+vpn
+firewall|firewalls
+active directory
+# Testing
+selenium
+cypress
+junit
+pytest
+jest
+postman
+test automation
+tdd
+# Mobile, platforms, process
+android
+ios
+react native
+flutter
+unity
+unreal engine
+salesforce
+sap
+servicenow
+workday
+power apps
+jira
+agile
+scrum
+rabbitmq
+oauth
+jwt
+websocket|websockets
