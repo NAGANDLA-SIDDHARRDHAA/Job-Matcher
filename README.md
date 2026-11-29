@@ -31,3 +31,13 @@ Run the tests: `docker compose run --rm app python -m pytest -q`
 Stop: `docker compose down` keeps the database. `docker compose down -v` deletes it, and is
 needed to re-apply sql/schema.sql or to change POSTGRES_PASSWORD (both only take effect on a
 fresh volume). Postgres is not published on a host port.
+
+## Load data (Phase 2)
+Needs the sample files in data/sample (see docs/data_decisions.md). The folder is mounted read-only.
+```
+docker compose run --rm app python scripts/load_data.py data/sample/batch_a.csv
+docker compose run --rm app python scripts/load_data.py data/sample/batch_b.csv --stale-days 0
+```
+Running the same file twice embeds nothing. `--stale-days N` expires jobs not seen for N days
+(default 14; 0 means "not seen in this run"). `--limit N` reads only N rows and skips expiry.
+Batch A takes minutes on CPU, because every row is embedded.
