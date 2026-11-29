@@ -215,3 +215,32 @@
 ### Functions to re-implement from memory
 `rrf` (pure, ranks from 1, tie break by id), `check_depth`, `make_snippet`, `apply_hnsw_settings`,
 `VECTOR_SQL` (inner ORDER BY only the distance), `search` (the three branches and the fallback note).
+
+## Phase 4: resume to Profile
+
+### What was built and why
+`app/llm_client.py` is a small Gemini client over httpx with a hand-written retry loop and one overall time
+budget. `app/profile.py` redacts and caps the resume, builds a delimited prompt, validates the answer with
+Pydantic, maps skills through the vocabulary, and falls back to heuristics. The endpoint cannot fail because
+of the LLM, because a profile with parsed_by="fallback" is a valid answer. Unknown values are null, not guesses.
+
+### Trade-offs
+- Exact skill lookup drops unknown terms: precise and explainable, but loses skills not in the vocabulary.
+- Redaction by regex is cheap and testable but misses names and addresses.
+- One budget for all attempts bounds latency, but a slow-dribbling server can exceed it (httpx timeouts are per operation).
+- Fallback heuristics are crude (first lines as roles, "City, ST" for locations) and say so in the note.
+- Retrying only transient errors avoids hammering on a bad key, but a 4xx caused by a bad schema is not retried either.
+
+### The 3 hardest interview questions
+1. Why retry 429 and 5xx but not 400 or 401? Transient failures can succeed later; client errors will fail
+   identically, and retrying a bad key just burns quota. Backoff with jitter avoids synchronised retries.
+2. How do you defend against prompt injection in a resume? You cannot fully. Delimit the text, tell the model
+   it is data, validate the output against a schema, and keep the model's power low: its output is only
+   parsed fields, mapped to a fixed vocabulary, with no tools or actions.
+3. Why is null better than "mid" for unknown seniority? A made-up value looks like data and silently
+   changes matching. Null forces downstream code to decide, and Phase 5 treats it as no signal.
+
+### Functions to re-implement from memory
+`redact` and `prepare_resume` (redact, then cap), `GeminiClient.generate` (the retry loop with Budget and
+Retry-After), `parse_response` (every bad shape becomes InvalidOutput), `map_skills`, `_llm_profile`
+(one retry with the error appended), `fallback_years`.
