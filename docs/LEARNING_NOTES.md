@@ -112,3 +112,58 @@
 - `Dockerfile`: why two stages, why dependencies before code, why the model is baked in.
 - `app/main.py`: the `lifespan` function and the `/health` logic (200 vs 503).
 - `app/db.py`: `create_pool` and `check_db`.
+
+## Phase 2: normaliser, hash, skills, loader
+
+### What was built and why
+- `app/normalise.py`: ONE function, `normalise_text`, produces the text that is stored in
+  `description`, hashed, and embedded. If the three used different cleaning, a row could look
+  "changed" to the hash but identical to the embedder (wasted work), or the reverse (stale vectors).
+  Title, company and location only get `collapse_ws`. camelCase is never split. Lowercasing happens
+  only inside the hash.
+- Spacing rules (glued sentences like `firm.Job`): a full stop, `!`, `?` or `:` after 2+ lowercase
+  letters and before a Capitalised word gets a space, except when the capitalised word is a dotted
+  tech suffix (Js, Net, Io, ...). URLs are masked first. Two extra rules fix `etc).Experience` (after a
+  closing bracket) and `skills.A candidate` (a lone A or I). They changed 1,203 and 533 rows of batch A
+  respectively (rows that match the rule, counted on the real file). Checked on the real file: the
+  counts of Node.Js, ASP.NET, Ph.D., U.S., e.g., i.e., PostgreSQL, JavaScript and .NET did not change.
+- `content_hash`: sha256 over title, company, location and description, normalised and lowercased,
+  joined with `\x1f` (cannot appear in normalised text, so `("ab","c")` and `("a","bc")` differ).
+- `app/ingestion.py`: reads the CSV in chunks of 500, asks the database what it already has
+  (`external_id, content_hash, is_active`), classifies each row as new, changed or unchanged from THAT,
+  embeds only new and changed rows, and commits one transaction per chunk. `last_seen_at` is the run
+  start time, read once from the database. A killed run can simply be started again: committed
+  chunks come back as unchanged.
+- Expiry: after a full read, `is_active = false` for rows of this source not seen since
+  `run_start - stale_days`. It is skipped with `--limit` or when no valid rows were loaded.
+- `app/skills.py` + `app/skills.txt`: curated list, no LLM. Ambiguous words (go, c, r, rest, spring,
+  lambda, unity, sap, iam, workday, express, swift, rust, scala, spark, plus react and flask) use
+  case-sensitive context rules, each tested with one positive and one negative sentence.
+
+### Trade-offs and known limitations
+- The embedder reads only the first 256 tokens. On a 1,000-row slice a median description is about
+  624 tokens, so 256 tokens covers about 41% of it, and 88.7% of rows are longer than 256. Skills are
+  extracted from the FULL text, so skills can come from text the vector never saw.
+- Anything in the hash counts as changed: all text fields are rewritten and the row is re-embedded.
+  Fields outside the hash (`posted_at`) are NOT updated on unchanged rows. A re-posted job whose text
+  is identical keeps its old `posted_at`.
+- Skills are recomputed for every row on every run, so a list change applies without re-embedding.
+- Context rules favour precision: "Go" in a sentence with no clear technical hint is missed.
+- Embedding throughput on CPU is the bottleneck, not the database (see CHANGES.md for numbers).
+
+### 3 hardest interview questions
+1. "How do you make a re-run cheap and safe?" Idempotent upsert on UNIQUE (source, external_id), a
+   content hash to decide what needs embedding, one commit per chunk so progress survives a crash,
+   and classification from a database SELECT instead of `rowcount` (an upsert's rowcount cannot tell
+   insert from update).
+2. "Why compare against the run start time, not now()?" `now()` per row would make rows in one run
+   look different ages, and a slow run could expire rows it had just seen. One timestamp makes the
+   run a single logical moment, and `stale_days = 0` then means exactly "not seen in this run".
+3. "Why is expiry dangerous and how do you guard it?" A partial file would mark every unseen job
+   inactive. So expiry only runs when the whole file was read, never with `--limit`, and never when
+   zero valid rows were loaded.
+
+### Functions to re-implement from memory
+`normalise_text` (order: strip tags, unescape, strip tags again, collapse whitespace, drop the
+"Job description" prefix, add spaces), `_digest`, `process_chunk` (classify, embed, upsert, touch),
+`expire_stale` (the UPDATE), `extract_skills` (generic alternation plus context rules).
