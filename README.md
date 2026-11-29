@@ -63,3 +63,12 @@ Measured on the maintainer's Windows laptop (Docker Desktop), not a benchmark fo
   them): `SEARCH_DEPTH` (50), `RRF_K` (60), `HNSW_EF_SEARCH` (100), `HNSW_ITERATIVE_SCAN`
   (`strict_order`, or `relaxed_order`, or `off` to not set it; needs pgvector 0.8.0+ when not `off`).
 - Relevance has not been measured yet (Phase 6).
+
+Measured on the maintainer's Windows laptop (Docker Desktop, 20,000 jobs), not a benchmark for your machine:
+- Latency of 20 requests with curl.exe for "python backend engineer" (includes curl start-up): fulltext
+  median 44 ms (max 98 ms), vector median 66 ms (max 121 ms), hybrid median 66 ms (max 105 ms).
+- HNSW and the is_active filter (pgvector 0.8.7), row counts only, not recall: at hnsw.ef_search = 100,
+  iterative scan off and strict_order both returned 50 rows for all 8 probe queries. In an experiment at
+  ef_search = 10, off returned 7 to 11 rows per probe and strict_order returned 50 for all 8. The natural
+  vector query used the HNSW index at 20,000 rows.
+- Cold-cache EXPLAIN (ANALYZE): vector 148.8 ms; fulltext "python developer" 1,072 ms (2,188 matching rows).
