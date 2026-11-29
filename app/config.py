@@ -1,6 +1,6 @@
 """Configuration, read only from environment variables."""
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from psycopg.conninfo import make_conninfo
 
@@ -19,6 +19,17 @@ class Settings:
     rrf_k: int = 60
     hnsw_ef_search: int = 100
     hnsw_iterative_scan: str = "strict_order"
+    # LLM (resume parsing). The key is hidden from repr() so it cannot leak through logs.
+    llm_api_key: str = field(default="", repr=False)
+    llm_model: str = "gemini-3.5-flash-lite"
+    llm_base_url: str = "https://generativelanguage.googleapis.com"
+    llm_timeout: float = 20.0  # seconds, one HTTP attempt
+    llm_total_timeout: float = 45.0  # seconds, whole /profile request (all attempts and sleeps)
+    llm_max_attempts: int = 3  # per call
+    llm_max_chars: int = 12000  # sent to the LLM, applied AFTER redaction
+    llm_retry_after_cap: float = 10.0  # seconds; a longer Retry-After goes straight to the fallback
+    llm_backoff_base: float = 1.0  # seconds; delay before retry n is random(0, base * 2**(n-1))
+    llm_backoff_max: float = 8.0
 
     @property
     def conninfo(self) -> str:
@@ -42,6 +53,14 @@ def _positive_int(name: str, default: int) -> int:
     return value
 
 
+def _positive_float(name: str, default: float) -> float:
+    raw = os.environ.get(name, "").strip()
+    value = float(raw) if raw else default
+    if value <= 0:
+        raise RuntimeError(f"{name} must be greater than 0, got {value}")
+    return value
+
+
 def load_settings() -> Settings:
     password = os.environ.get("POSTGRES_PASSWORD")
     if not password:
@@ -61,6 +80,18 @@ def load_settings() -> Settings:
         rrf_k=_positive_int("RRF_K", 60),
         hnsw_ef_search=_positive_int("HNSW_EF_SEARCH", 100),
         hnsw_iterative_scan=_iterative_scan(),
+        llm_api_key=os.environ.get("LLM_API_KEY", "").strip(),
+        # docker-compose passes empty strings for unset variables, so empty means "default".
+        llm_model=os.environ.get("LLM_MODEL", "").strip() or "gemini-3.5-flash-lite",
+        llm_base_url=(os.environ.get("LLM_BASE_URL", "").strip()
+                      or "https://generativelanguage.googleapis.com").rstrip("/"),
+        llm_timeout=_positive_float("LLM_TIMEOUT", 20.0),
+        llm_total_timeout=_positive_float("LLM_TOTAL_TIMEOUT", 45.0),
+        llm_max_attempts=_positive_int("LLM_MAX_ATTEMPTS", 3),
+        llm_max_chars=_positive_int("LLM_MAX_CHARS", 12000),
+        llm_retry_after_cap=_positive_float("LLM_RETRY_AFTER_CAP", 10.0),
+        llm_backoff_base=_positive_float("LLM_BACKOFF_BASE", 1.0),
+        llm_backoff_max=_positive_float("LLM_BACKOFF_MAX", 8.0),
     )
 
 
