@@ -128,6 +128,29 @@ def _build():
 
 
 _TERM_TO_SKILL, _GENERIC = _build()
+
+
+def _build_lookup():
+    """Every canonical name and every alias, lowercase -> canonical. Unlike _TERM_TO_SKILL this
+    includes the names of context-rule skills (go, c, r, rest, ...)."""
+    lookup = {}
+    for canonical, aliases in load_skills():
+        lookup[canonical] = canonical
+        for a in aliases:
+            lookup[a] = canonical
+    return lookup
+
+
+_LOOKUP = _build_lookup()
+
+
+def canonical_skill(term):
+    """Exact lookup of ONE skill term (canonical or alias, case-insensitive, trimmed).
+    Returns the canonical name, or None if the term is not in the vocabulary. No context rules:
+    use this when a model has already said the term is a skill (so a bare "Go" or "R" is kept)."""
+    if not term:
+        return None
+    return _LOOKUP.get(_WS.sub(" ", str(term)).strip().lower())
 _WS = re.compile(r"\s+")
 
 

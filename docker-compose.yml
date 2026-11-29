@@ -23,6 +23,10 @@ services:
       POSTGRES_DB: jobmatcher
       POSTGRES_USER: jobmatcher
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (copy .env.example)}
+      # Empty by default on purpose (not the :? form): without a key /profile uses its fallback.
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
     ports:
       - "8000:8000"
     depends_on:

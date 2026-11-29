@@ -1,0 +1,20 @@
+Alex Example (FICTIONAL PERSON, synthetic resume for demos)
+
+Senior Backend Engineer
+Austin, TX
+Contact: alex.example@example.com | +1 (555) 010-4477 | https://github.com/alex-example | www.alexexample.dev
+
+SUMMARY
+Backend engineer with 7 years of experience building APIs and data pipelines in Python and Go.
+Looking for senior backend or platform engineering roles. Open to Austin, TX or Denver, CO.
+
+EXPERIENCE
+Senior Software Engineer, Acme Widgets (2021 - present)
+- Built FastAPI services backed by PostgreSQL and Redis, deployed with Docker on AWS.
+- Led a migration of batch jobs to Kafka streaming; mentored 3 engineers.
+
+Software Engineer, Example Systems (2017 - 2021)
+- Wrote Django and Flask services, CI pipelines with GitHub Actions, and Terraform modules.
+
+SKILLS
+Python, Go, SQL, PostgreSQL, FastAPI, Docker, Kubernetes, AWS, Kafka, Terraform, Underwater Basket Weaving

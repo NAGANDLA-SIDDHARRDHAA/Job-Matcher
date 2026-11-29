@@ -105,3 +105,16 @@ reranker is computed against this date, not today's date.
    prefix only when no letter follows it directly (for example "Job descriptionBuild" stays).
 6. A re-run with no changes still takes about 2 minutes (111.6 s on the maintainer's laptop, 95.8 s
    of it preparing rows), because every row is re-normalised and its skills recomputed on every run.
+7. Tokenisation (measured on the maintainer's laptop, Postgres 16 'english' config): "C++", "C#" and
+   "C" all become the lexeme 'c', so a "C#" query matches C++ and C text and the reverse. ".NET" becomes
+   'net'; "ASP.NET" stays 'asp.net', so a ".NET" query does not match text that only says "ASP.NET".
+   Node.js, PostgreSQL and FastAPI stay intact; "engineer" stems to 'engin'; a query of only stop words
+   gives an empty tsquery (an empty result list, not an error). Not fixed; Phase 6 may show whether it
+   matters.
+8. Full-text cost grows with the number of matching rows, because ts_rank_cd is computed for every
+   match before the top 50 are taken. A first, cold-cache EXPLAIN (ANALYZE) of "python developer" used
+   the GIN index (Bitmap Index Scan on jobs_search_tsv_gin), matched 2,188 rows, read 2,477 blocks and
+   took 1,072 ms. A warm run has not been measured yet.
+9. In hybrid mode, items with equal RRF scores are ordered by id, which is arbitrary. For example, a
+   vector-only item and a fulltext-only item at the same rank tie, so a weak vector-only result can
+   stay in the top results. Not changed; Phase 6 will measure it.
