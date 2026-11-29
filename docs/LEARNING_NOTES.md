@@ -167,3 +167,51 @@
 `normalise_text` (order: strip tags, unescape, strip tags again, collapse whitespace, drop the
 "Job description" prefix, add spaces), `_digest`, `process_chunk` (classify, embed, upsert, touch),
 `expire_stale` (the UPDATE), `extract_skills` (generic alternation plus context rules).
+
+## Phase 3: GET /search (fulltext, vector, hybrid)
+
+### What was built and why
+- `app/search.py`: request model (`SearchParams`), two SQL queries, the pure `rrf()` function, and
+  `search()` which ties them together. `app/main.py` only has the thin `/search` endpoint.
+- fulltext: `websearch_to_tsquery('english', q)` against `search_tsv`, ordered by `ts_rank_cd`, then id.
+  Same `'english'` config as schema.sql, otherwise the stems would not match.
+- vector: the query is embedded with the model on `app.state` (collapse_ws only), then ordered by
+  `embedding <=> query`. The inner query has only that ORDER BY, so the HNSW index can be used; the
+  outer query adds the id tie break.
+- hybrid: 50 candidates from each list, fused with Reciprocal Rank Fusion, score = sum of 1/(k+rank),
+  k = 60. Pagination happens after fusion. If one list is empty the response says hybrid used the other.
+- Plain `def` endpoint: embedding and psycopg block, and FastAPI runs a plain `def` in its threadpool.
+- Depth cap: offset + limit must be at most SEARCH_DEPTH (default 50), otherwise 422, in all three
+  modes. At most 50 results are reachable per query.
+- pgvector settings come from the pgvector README: "Query Options" (`hnsw.ef_search`, default 40),
+  "Filtering" (the filter is applied after the index scan) and "Iterative Index Scans"
+  (`hnsw.iterative_scan` = strict_order or relaxed_order, from 0.8.0; `hnsw.max_scan_tuples`, default
+  20,000). They are applied with `set_config(name, value, true)` inside the request transaction, which is
+  the same as `SET LOCAL`, and a failure is raised, not swallowed.
+
+### Trade-offs and known limitations
+- RRF uses ranks only, so it ignores how big the score gaps are. That makes it robust and simple, but
+  it cannot tell "clearly best" from "barely best". Relevance is not measured until Phase 6.
+- `websearch_to_tsquery` ANDs the terms, so long queries return few rows from fulltext. This is an
+  expectation to check in the demo, not a measured result yet.
+- Scores are not comparable across modes (ts_rank_cd, 1 - cosine distance, RRF value).
+- Only about 4.5% of rows are inactive, so the filtered HNSW problem may not be visible at this scale.
+- Tokenisation: in my sandbox `C++`, `C#` and `C` all become the lexeme `c`; see data_decisions after
+  the maintainer's output is in.
+- Vector ties are broken by id only after the index returns its rows.
+
+### 3 hardest interview questions
+1. "Why can an HNSW query with WHERE return fewer rows than LIMIT, and how do you fix it?" The index
+   returns about `ef_search` candidates first and the filter runs after, so rows can be filtered away.
+   Raise `ef_search`, or turn on iterative scans (pgvector 0.8.0+), which keep scanning the index until
+   enough rows pass the filter or `max_scan_tuples` is reached. strict_order keeps exact distance order.
+2. "How does Reciprocal Rank Fusion work and why use it instead of adding scores?" Each list gives
+   1/(k+rank) per item, summed over lists. Scores from full-text and vector search are on different
+   scales, so adding them needs normalisation; ranks do not. k damps the advantage of the top ranks.
+3. "Why is pagination applied after fusion, and why the depth cap?" Fusion needs the whole candidate
+   list. Page 2 of a fused list is not page 2 of each source list. Candidates only go to depth 50, so
+   offset + limit beyond it is rejected with 422 rather than silently returning short pages.
+
+### Functions to re-implement from memory
+`rrf` (pure, ranks from 1, tie break by id), `check_depth`, `make_snippet`, `apply_hnsw_settings`,
+`VECTOR_SQL` (inner ORDER BY only the distance), `search` (the three branches and the fallback note).
