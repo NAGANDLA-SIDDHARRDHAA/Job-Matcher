@@ -1,0 +1,24 @@
+# DRAFT eval queries for the maintainer to review and label. Not tuned for any system.
+# city_tech_jobs = tech-flagged (is_tech) jobs in batch_b.csv whose location is exactly that city (all >= 15).
+# title_matches = rough count of batch_b.csv titles containing the main keyword (sanity only, NOT relevance).
+queries:
+  - {id: p01, kind: plain, query: "backend engineer", title_matches: 226}
+  - {id: p02, kind: plain, query: "data scientist", title_matches: 230}
+  - {id: p03, kind: plain, query: "devops engineer", title_matches: 244}
+  - {id: p04, kind: plain, query: "security engineer", title_matches: 513}
+  - {id: p05, kind: plain, query: "QA automation engineer", title_matches: 218}
+  - {id: p06, kind: plain, query: "iOS developer", title_matches: 53}
+  - {id: p07, kind: plain, query: "frontend developer", title_matches: 247}
+  - {id: p08, kind: plain, query: "PostgreSQL", title_matches: 7, hard: true}   # exact term, rarely in titles
+  - {id: p09, kind: plain, query: "FastAPI", title_matches: 0, hard: true}      # exact term, rarely in titles
+  - {id: p10, kind: plain, query: "registered nurse", title_matches: 642}
+  - {id: q01, kind: profile, target_roles: ["Senior Backend Engineer"], skills: [python, postgresql, docker], preferred_locations: ["Austin, TX"], title_matches: 226, city_tech_jobs: 146}
+  - {id: q02, kind: profile, target_roles: ["Data Engineer"], skills: [python, sql, spark], preferred_locations: ["New York, NY"], title_matches: 342, city_tech_jobs: 240}
+  - {id: q03, kind: profile, target_roles: ["Machine Learning Engineer"], skills: [python, pytorch], preferred_locations: ["San Francisco, CA"], title_matches: 160, city_tech_jobs: 100}
+  - {id: q04, kind: profile, target_roles: ["Android Developer"], skills: [kotlin, java], preferred_locations: ["Seattle, WA"], title_matches: 64, city_tech_jobs: 118}
+  - {id: q05, kind: profile, target_roles: ["Frontend Developer"], skills: [react, typescript], preferred_locations: ["Chicago, IL"], title_matches: 234, city_tech_jobs: 162}
+  - {id: q06, kind: profile, target_roles: ["DevOps Engineer"], skills: [aws, kubernetes, terraform], preferred_locations: ["Dallas, TX"], title_matches: 660, city_tech_jobs: 175}
+  - {id: q07, kind: profile, target_roles: ["Security Analyst"], skills: [siem], preferred_locations: ["Washington, DC"], title_matches: 513, city_tech_jobs: 73}
+  - {id: q08, kind: profile, target_roles: ["Full Stack Developer"], skills: [javascript, node.js, react], preferred_locations: ["Boston, MA"], title_matches: 390, city_tech_jobs: 89}
+  - {id: q09, kind: profile, target_roles: ["Accountant"], skills: [], preferred_locations: ["Houston, TX"], title_matches: 221, city_tech_jobs: 99}
+  - {id: q10, kind: profile, target_roles: ["Data Analyst"], skills: [sql, tableau], preferred_locations: ["Atlanta, GA"], title_matches: 377, city_tech_jobs: 139}
