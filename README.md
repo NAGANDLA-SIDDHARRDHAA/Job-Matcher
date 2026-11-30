@@ -104,3 +104,73 @@ output are never logged; only attempt, status and latency are. The API key is se
 header and is hidden from logs, errors and the settings repr.
 
 Demo resume: docs/examples/resume_synthetic.txt (fictional).
+
+### Phase 4 measurements (measured on the maintainer's laptop, one sample)
+
+These come from one run on the maintainer's Windows laptop, not from CI. Each number is a single sample.
+- pytest in the container: 232 passed, 1 warning (pytest cache permission).
+- One real Gemini call with the maintainer's key on docs/examples/resume_synthetic.txt: parsed_by "llm",
+  status 200, latency 1,545 ms. target_roles: Senior Backend Engineer, Platform Engineer. skills: aws, docker,
+  fastapi, go, kafka, kubernetes, postgresql, python, sql, terraform. years_experience 7.0, seniority senior,
+  locations Austin TX and Denver CO. Note: 1 skill term dropped. build_request() worked unchanged.
+- Observation: the model returned only terms from the SKILLS line. It did not return django, flask, redis or
+  github actions, which are in the vocabulary and appear in the experience bullets. extract_skills on the same
+  text would find them.
+- Unreachable server (dummy key, LLM_BASE_URL=http://localhost:9): 3 attempts, all connection_error, gaps of
+  about 0.17 s and 0.60 s (random backoff), 0.82 s in total, then a fallback profile, HTTP 200.
+- Invalid key (the dummy key "dummy" against the real Google API): POST /profile returned HTTP 200 with
+  parsed_by "fallback" and the note "Fallback used: the LLM call failed (http_400).". The log shows exactly one
+  llm_call line (attempt=1 status=400 latency_ms=231), so there was no retry, then the warning "using the
+  fallback". One sample.
+
+## Match (Phase 5)
+
+`POST /match` takes exactly one of `{"text": "<resume>"}` or `{"profile": {...}}` (both or neither is 422),
+and an optional `limit` from 1 to 10 (default 10). Profile fields: target_roles (max 5), skills (max 30),
+years_experience (optional), seniority (optional), preferred_locations (max 5). A profile needs at least one
+target role or one skill that is in the skills vocabulary (unknown skills are dropped and counted in the note).
+Lists longer than the cap are cut, with a note. The text path calls the same parser as `POST /profile`
+(it never raises; the fallback is used when the LLM fails) and then adds skills found by a plain vocabulary scan
+of the redacted text. `/profile` itself is unchanged, so `/profile` and `/match` can return different skills for
+the same text. The note says how many skills came from the scan. When the parser fell back, its own skills are
+not used (the scan finds the same skills without those taken from URLs).
+
+Pipeline: build a query from the profile, run hybrid retrieval at depth 50 (the same function as
+`GET /search`), then rerank the 50 candidates in `app/rerank.py` (a pure function) and return the top `limit`.
+
+Query (default variant A, a setting): role = the first target role without LEADING seniority words (senior,
+sr, junior, jr, lead, staff, principal) + the first two skills in the given order, for example
+"Backend Engineer python postgresql". websearch_to_tsquery ANDs terms, so a long query would make the full-text
+list empty and hybrid silently vector-only. Variants (MATCH_QUERY_VARIANT): A0 = role only; C = "role or skill1 or
+skill2". Postgres reads `a b or c` as (a AND b) OR c (observed: `'backend' & 'engin' | 'python' | 'go'`).
+Which variant is the default was decided by a rule fixed before any evaluation: A if at least 8 of the 10
+profile entries in eval/queries.yaml match at least 10 active jobs by full-text search, otherwise A0
+(`sql/checks/profile_query_counts.sql`).
+
+Score: `final = w_hybrid*hybrid + w_skills*jaccard + w_recency*recency + w_location*location`
+- hybrid = RRF score / (2 / (k + 1)), the largest possible RRF value with two lists, so it is in [0, 1] and does
+  not depend on the other candidates. A job found by one list only is at most 0.5. (Min-max inside the list would
+  stretch tiny differences into big ones.)
+- jaccard = shared skills / all skills of the profile and the job; 0 if both are empty.
+- recency = 0.5 ** (age_days / half_life). Age is whole UTC days between posted_at and REFERENCE_DATE (default
+  2024-04-20, never today's date); posted on or after it = 1.0; missing posted_at = 0.
+- location: 1.0 same city and state, 0.5 same state, 0.25 job location is exactly "United States" and the
+  preference is a US "City, ST", else 0. The best preference counts. No preferred locations = 0 for every job.
+  Values such as "Nashville Metropolitan Area" or "New York, United States" never match a "City, ST" preference;
+  only identical text matches them. `sql/checks/location_counts.sql` counts the "City, ST" jobs.
+- Defaults: w_hybrid 0.50, w_skills 0.30, w_recency 0.10, w_location 0.10, half-life 7 days. They are UNTUNED
+  GUESSES, frozen before the evaluation set is labelled. They are not tuned on evaluation results. If they change
+  later, both versions will be reported. Weights are env settings (W_HYBRID, W_SKILLS, W_RECENCY, W_LOCATION,
+  RECENCY_HALF_LIFE_DAYS, REFERENCE_DATE): non-negative, not all zero, half-life above 0.
+- Jaccard values are small (few profile skills against long job skill lists), so the skills term nudges more
+  than it dominates.
+- Ties: final score, then hybrid rank, then id.
+- Known limitation: years_experience and seniority are not used in scoring (the jobs table has no
+  experience-level column). A missing profile signal gives 0 for that feature for every job, never a penalty.
+- Plain queries (no profile): `profile_from_query(q)` = target_roles [q], skills found in q, no locations.
+  Then only skills can differ between jobs (recency and location are equal), so reranking can add little.
+
+Each result has: id, external_id, title, company, location, posted_at, skills, snippet, final_score,
+hybrid_rank (before reranking), modes, score_breakdown (raw, weight and contribution per feature),
+matched_skills (the sorted intersection, computed in code) and a note. No relevance claim is made here;
+relevance is measured in Phase 6.

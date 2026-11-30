@@ -9,6 +9,8 @@ from app.config import load_settings
 from app.db import check_db, create_pool
 from app.embeddings import load_model
 from app.llm_client import make_client
+from app.match import (MatchRequest, MatchResponse, NoUsableProfile, match, profile_from_json,
+                       profile_from_text)
 from app.profile import Profile, ProfileRequest, build_profile
 from app.search import DepthError, SearchParams, search
 
@@ -87,3 +89,27 @@ def profile_endpoint(request: Request, body: ProfileRequest):
     # Plain `def`: the LLM call is a blocking HTTP request, so FastAPI runs this in its threadpool.
     state = request.app.state
     return build_profile(body.text, state.settings, state.llm)
+
+
+@app.post(
+    "/match",
+    response_model=MatchResponse,
+    summary="Match jobs to a resume text or a profile",
+    description=(
+        "Send exactly one of `text` (resume text, parsed like POST /profile) or `profile`. Hybrid search "
+        "gets 50 candidates, which are reranked by hybrid score, skills overlap, recency and location. "
+        "years_experience and seniority are accepted but not used in scoring. On the text path, skills "
+        "found by a plain vocabulary scan of the redacted text are added to the model's skills."
+    ),
+)
+def match_endpoint(request: Request, body: MatchRequest):
+    # Plain `def`: the LLM call, the embedding and the psycopg calls block.
+    state = request.app.state
+    try:
+        if body.text is not None:
+            profile = profile_from_text(body.text, state.settings, state.llm)
+        else:
+            profile = profile_from_json(body.profile)
+    except NoUsableProfile as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    return match(state.pool, state.model, state.settings, profile, body.limit)

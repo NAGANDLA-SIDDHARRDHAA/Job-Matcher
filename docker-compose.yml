@@ -27,6 +27,14 @@ services:
       LLM_API_KEY: ${LLM_API_KEY:-}
       LLM_MODEL: ${LLM_MODEL:-}
       LLM_BASE_URL: ${LLM_BASE_URL:-}
+      # Phase 5 reranking. Empty means the built-in default (see README, Match section).
+      MATCH_QUERY_VARIANT: ${MATCH_QUERY_VARIANT:-}
+      W_HYBRID: ${W_HYBRID:-}
+      W_SKILLS: ${W_SKILLS:-}
+      W_RECENCY: ${W_RECENCY:-}
+      W_LOCATION: ${W_LOCATION:-}
+      RECENCY_HALF_LIFE_DAYS: ${RECENCY_HALF_LIFE_DAYS:-}
+      REFERENCE_DATE: ${REFERENCE_DATE:-}
     ports:
       - "8000:8000"
     depends_on:

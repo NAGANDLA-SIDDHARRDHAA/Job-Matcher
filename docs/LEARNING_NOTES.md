@@ -244,3 +244,38 @@ of the LLM, because a profile with parsed_by="fallback" is a valid answer. Unkno
 `redact` and `prepare_resume` (redact, then cap), `GeminiClient.generate` (the retry loop with Budget and
 Retry-After), `parse_response` (every bad shape becomes InvalidOutput), `map_skills`, `_llm_profile`
 (one retry with the error appended), `fallback_years`.
+
+## Phase 5: query building, reranking and POST /match
+
+### What was built and why
+`profile_query` turns a profile into a short query, because full-text search ANDs terms and a long query
+silently empties the full-text list. `hybrid_fuse` is the one retrieval function used by both GET /search and
+POST /match. `rerank` is a pure function that re-scores the 50 candidates with four features (hybrid, skills
+Jaccard, recency, location) so the same inputs always give the same order and it is easy to unit-test.
+Matched skills are a set intersection in code, so the explanation can never be invented by a model.
+
+### Trade-offs
+- Normalising RRF by its maximum (2 / (k + 1)) keeps scores comparable across queries; min-max would be
+  relative to one candidate list and would blow up tiny differences.
+- Short query (A) keeps full-text alive but ignores most of the profile; the OR form (C) widens recall but
+  fills the list with weak matches. The default was chosen by a rule fixed before evaluation, not by metrics.
+- Weights are untuned guesses, frozen before labelling so evaluation cannot be fitted to them.
+- Union of LLM skills and a vocabulary scan raises recall on the text path but can add skills that are only
+  mentioned. /profile keeps the LLM-only behaviour.
+- years_experience and seniority are not scored: the jobs table has no column to compare them with.
+
+### The 3 hardest interview questions
+1. Why does hybrid search sometimes return only vector results, and how did you prevent it? websearch_to_tsquery
+   ANDs every term, so a long role-plus-skills query matches no document and RRF has one list. Build a short
+   query (role plus two skills), measure the full-text count per query, and report when hybrid fell back
+   (the note field).
+2. How do you rerank without tuning on your test set? Fix the formula, weights and half-life before labelling,
+   state they are guesses, keep all features explainable (raw value and weighted contribution), and report both
+   versions if anything changes later.
+3. Why a half-life decay anchored to a reference date, not today's date? The postings are a 2024 snapshot;
+   with the real clock every job would look years old and recency would be 0 for all. A reference date makes
+   the result reproducible and testable.
+
+### Functions to re-implement from memory
+`hybrid_norm`, `jaccard`, `recency`, `location_score`, `rerank` (including the sort key), `strip_seniority`,
+`query_a` / `query_c`, `hybrid_fuse`, `profile_from_json`.

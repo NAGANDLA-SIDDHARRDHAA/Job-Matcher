@@ -1,6 +1,7 @@
 """Configuration, read only from environment variables."""
 import os
 from dataclasses import dataclass, field
+from datetime import date
 
 from psycopg.conninfo import make_conninfo
 
@@ -30,6 +31,14 @@ class Settings:
     llm_retry_after_cap: float = 10.0  # seconds; a longer Retry-After goes straight to the fallback
     llm_backoff_base: float = 1.0  # seconds; delay before retry n is random(0, base * 2**(n-1))
     llm_backoff_max: float = 8.0
+    # Reranking (Phase 5). UNTUNED GUESSES, frozen before the evaluation set is labelled.
+    w_hybrid: float = 0.50
+    w_skills: float = 0.30
+    w_recency: float = 0.10
+    w_location: float = 0.10
+    recency_half_life_days: float = 7.0
+    reference_date: date = date(2024, 4, 20)  # "today" for recency; never the real clock
+    match_query_variant: str = "A"  # A, A0 or C (see app/match.py)
 
     @property
     def conninfo(self) -> str:
@@ -58,6 +67,41 @@ def _positive_float(name: str, default: float) -> float:
     value = float(raw) if raw else default
     if value <= 0:
         raise RuntimeError(f"{name} must be greater than 0, got {value}")
+    return value
+
+
+def _non_negative_float(name: str, default: float) -> float:
+    raw = os.environ.get(name, "").strip()
+    value = float(raw) if raw else default
+    if value < 0 or value != value or value == float("inf"):
+        raise RuntimeError(f"{name} must be a finite number, 0 or more, got {value}")
+    return value
+
+
+def _weights() -> tuple:
+    w = (
+        _non_negative_float("W_HYBRID", 0.50),
+        _non_negative_float("W_SKILLS", 0.30),
+        _non_negative_float("W_RECENCY", 0.10),
+        _non_negative_float("W_LOCATION", 0.10),
+    )
+    if sum(w) == 0:
+        raise RuntimeError("W_HYBRID, W_SKILLS, W_RECENCY and W_LOCATION must not all be zero")
+    return w
+
+
+def _reference_date() -> date:
+    raw = os.environ.get("REFERENCE_DATE", "").strip()
+    try:
+        return date.fromisoformat(raw) if raw else date(2024, 4, 20)
+    except ValueError:
+        raise RuntimeError(f"REFERENCE_DATE must be YYYY-MM-DD, got {raw!r}") from None
+
+
+def _query_variant() -> str:
+    value = os.environ.get("MATCH_QUERY_VARIANT", "").strip() or "A"
+    if value not in ("A", "A0", "C"):
+        raise RuntimeError(f"MATCH_QUERY_VARIANT must be A, A0 or C, got {value!r}")
     return value
 
 
@@ -92,6 +136,13 @@ def load_settings() -> Settings:
         llm_retry_after_cap=_positive_float("LLM_RETRY_AFTER_CAP", 10.0),
         llm_backoff_base=_positive_float("LLM_BACKOFF_BASE", 1.0),
         llm_backoff_max=_positive_float("LLM_BACKOFF_MAX", 8.0),
+        w_hybrid=_weights()[0],
+        w_skills=_weights()[1],
+        w_recency=_weights()[2],
+        w_location=_weights()[3],
+        recency_half_life_days=_positive_float("RECENCY_HALF_LIFE_DAYS", 7.0),
+        reference_date=_reference_date(),
+        match_query_variant=_query_variant(),
     )
 
 

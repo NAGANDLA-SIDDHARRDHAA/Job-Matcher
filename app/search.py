@@ -142,6 +142,27 @@ def _item(row, modes, score):
     }
 
 
+def hybrid_fuse(conn, model, settings, q: str):
+    """Hybrid retrieval at the full candidate depth, shared by GET /search and POST /match.
+    Returns (fused, by_id, used, note): fused = [(id, rrf_score, {mode: rank})] best first;
+    by_id = {id: row}; used = the lists that returned candidates; note = why one was empty."""
+    depth = settings.search_depth
+    ft_rows = run_fulltext(conn, q, depth, 0)
+    vec = embed_query(model, q)
+    vec_rows = run_vector(conn, settings, vec, depth, 0)
+    lists = {"fulltext": [r["id"] for r in ft_rows], "vector": [r["id"] for r in vec_rows]}
+    used = [m for m, ids in lists.items() if ids]
+    note = None
+    if len(used) == 1:
+        empty = "vector" if used == ["fulltext"] else "fulltext"
+        note = f"{empty} returned no candidates; hybrid used {used[0]} only"
+    elif not used:
+        note = "neither fulltext nor vector returned candidates"
+    by_id = {r["id"]: r for r in ft_rows}
+    by_id.update({r["id"]: r for r in vec_rows if r["id"] not in by_id})
+    return rrf(lists, settings.rrf_k), by_id, used, note
+
+
 def search(pool, model, settings, params: SearchParams) -> dict:
     """Run one search. Raises DepthError if offset + limit is beyond the candidate depth."""
     check_depth(params.limit, params.offset, settings.search_depth)
@@ -161,20 +182,7 @@ def search(pool, model, settings, params: SearchParams) -> dict:
                          for i, r in enumerate(rows, start=1)]
                 used = ["vector"]
             else:
-                depth = settings.search_depth
-                ft_rows = run_fulltext(conn, q, depth, 0)
-                vec = embed_query(model, q)
-                vec_rows = run_vector(conn, settings, vec, depth, 0)
-                lists = {"fulltext": [r["id"] for r in ft_rows], "vector": [r["id"] for r in vec_rows]}
-                used = [m for m, ids in lists.items() if ids]
-                if len(used) == 1:
-                    empty = "vector" if used == ["fulltext"] else "fulltext"
-                    note = f"{empty} returned no candidates; hybrid used {used[0]} only"
-                elif not used:
-                    note = "neither fulltext nor vector returned candidates"
-                by_id = {r["id"]: r for r in ft_rows}
-                by_id.update({r["id"]: r for r in vec_rows if r["id"] not in by_id})
-                fused = rrf(lists, settings.rrf_k)
+                fused, by_id, used, note = hybrid_fuse(conn, model, settings, q)
                 page = fused[params.offset: params.offset + params.limit]
                 items = [_item(by_id[i], ranks, score) for i, score, ranks in page]
     return {
