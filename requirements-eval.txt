@@ -1,0 +1,4 @@
+# Extra dependency for the Phase 6 evaluation harness (eval/ and the queries.yaml consistency test).
+# Kept in its own file and its own Docker layer so that changing it never re-downloads torch.
+# pyyaml 6.0.4: requires Python >= 3.10, has cp312 manylinux wheels (checked on PyPI on 2026-11-30).
+pyyaml==6.0.4

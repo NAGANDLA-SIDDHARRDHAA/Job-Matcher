@@ -1,0 +1,12 @@
+﻿query_id,query_text,job_id,external_id,title,company,location,description_excerpt,label,comment
+q1,python backend,1,x1,Job 1,Acme,"Austin, TX",text,2,fixture label (tests only)
+q1,python backend,2,x2,Job 2,Acme,"Austin, TX",text,0,
+q1,python backend,3,x3,Job 3,Acme,"Austin, TX",text,1,
+q1,python backend,4,x4,Job 4,Acme,"Austin, TX",text,2,
+q1,python backend,5,x5,Job 5,Acme,"Austin, TX",text,0,
+q2,Target roles: Nurse | Skills: (none) | (ignore location),10,x10,Job 10,Acme,"Austin, TX",text,0,
+q2,Target roles: Nurse | Skills: (none) | (ignore location),11,x11,Job 11,Acme,"Austin, TX",text,0,
+q2,Target roles: Nurse | Skills: (none) | (ignore location),12,x12,Job 12,Acme,"Austin, TX",text,0,
+q3,Target roles: Data Engineer | Skills: sql | (ignore location),6,x6,Job 6,Acme,"Austin, TX",text,1,
+q3,Target roles: Data Engineer | Skills: sql | (ignore location),7,x7,Job 7,Acme,"Austin, TX",text,0,
+q3,Target roles: Data Engineer | Skills: sql | (ignore location),8,x8,Job 8,Acme,"Austin, TX",text,1,

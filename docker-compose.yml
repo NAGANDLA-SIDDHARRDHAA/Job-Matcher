@@ -42,6 +42,9 @@ services:
         condition: service_healthy
     volumes:
       - ./data:/app/data:ro
+      # Phase 6: read-write on purpose. build_pool and run_eval write pool.csv, runs.json and results.md here,
+      # and read the labels.csv you create on the host after the image was built.
+      - ./eval:/app/eval
 
 volumes:
   pgdata:

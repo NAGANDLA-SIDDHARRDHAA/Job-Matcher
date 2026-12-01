@@ -25,3 +25,6 @@ Thumbs.db
 
 # Logs
 *.log
+# Evaluation: pool.csv and labels.csv contain scraped job text; commit only a slim labels file
+eval/pool.csv
+eval/labels.csv
