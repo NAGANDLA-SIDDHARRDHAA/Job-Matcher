@@ -174,3 +174,77 @@ Each result has: id, external_id, title, company, location, posted_at, skills, s
 hybrid_rank (before reranking), modes, score_breakdown (raw, weight and contribution per feature),
 matched_skills (the sorted intersection, computed in code) and a note. No relevance claim is made here;
 relevance is measured in Phase 6.
+
+### Phase 5 measurements (one sample, maintainer's laptop)
+
+These come from one run on the maintainer's Windows laptop with the 19,100-job index. Each number is a single
+sample, not a benchmark.
+- pytest in the container: 332 passed, 1 skipped, 1 warning (13.81 s). The skip was tests/test_rerank.py:317
+  (eval/queries.yaml or the SQL check was not in the container).
+- profile_query_counts.sql on the live index (full-text matches for n_a / n_a0 / n_c): q01 23/485/2913,
+  q02 632/3711/5840, q03 119/834/2833, q04 42/237/1958, q05 49/329/1132, q06 132/836/2564, q07 34/582/626,
+  q08 62/1047/2132, q09 4797/4797/4797, q10 106/1250/3433. All 10 entries have at least 10 matches under A.
+  The rule says use A, so MATCH_QUERY_VARIANT stays A.
+- location_counts: active_jobs 19100, city_st 15373 (about 80.5%), country_only 1911, missing 0,
+  other_forms 1816. Most common other forms: New York City Metropolitan Area 146, New York, United States 135,
+  California, United States 91, Austin, Texas Metropolitan Area 65, Texas, United States 65,
+  Washington DC-Baltimore Area 64, San Francisco Bay Area 62, Atlanta Metropolitan Area 46,
+  Los Angeles Metropolitan Area 44, Dallas-Fort Worth Metroplex 41.
+- POST /match with a profile (Senior Backend Engineer and Platform Engineer; python, go, postgresql; Austin TX
+  and Denver CO; limit 5): HTTP 200, query "Backend Engineer python go", modes fulltext and vector,
+  candidates 100. Top 5 (final_score / hybrid_rank / title / location / matched_skills):
+  - 0.516 / 6 / Backend Software Engineer / Los Angeles, CA / go, python
+  - 0.434 / 2 / Software Developer (Python/Go) / Plano, TX / go, python
+  - 0.424 / 1 / Back End Developer / C# / DeFi / United States / go, python
+  - 0.423 / 18 / Software Engineer II / Seattle, WA / go, python
+  - 0.420 / 97 / Staff Software Engineer, Backend (Software Delivery) / Austin, TX / go, postgresql, python
+  Reranking moved the jobs at hybrid ranks 6, 18 and 97 into the top 5. One sample, no quality claim.
+- POST /match with the synthetic resume text (real Gemini call): HTTP 200, parsed_by "llm", query
+  "Backend Engineer aws docker", candidates 99. Skills: aws, docker, fastapi, go, kafka, kubernetes,
+  postgresql, python, sql, terraform, django, flask, github actions, redis. Note: "1 skill term(s) from the
+  model are not in the skills vocabulary and were dropped. 4 skill(s) came from the text scan
+  (extract_skills on the redacted text)." Top result "DevOps Engineer with AWS" (0.586, hybrid rank 1).
+- text plus profile in one request: 422, "Value error, send exactly one of 'text' or 'profile'".
+- Latency of the profile path: one run of 20 requests, mean 42.4 ms per request, including curl.exe start-up
+  (one sample, warmed).
+- Candidate counts: 100 on the profile path and 99 on the text path, so the full-text and vector top-50 lists
+  shared 0 and 1 ids. The cause is not known; the Phase 6 harness stores both depth-50 lists and reports the
+  overlap per query (see Evaluation).
+
+## Known limitations
+
+- The /match text path sorts skills alphabetically (the first two go into the query). For the synthetic resume
+  the query was "Backend Engineer aws docker", not python or go, and the top hit was a DevOps job. This is
+  documented, not changed.
+- /profile can return a fallback skill "github" taken from a URL in the contact line (the fallback scans the raw
+  text, the /match scan uses the redacted text). /profile is unchanged on purpose.
+- years_experience and seniority are not used in scoring.
+- Location matching only understands "City, ST" and exactly "United States"; about 19% of jobs use other forms.
+- Full-text tokenisation drops C++, C# and C as separate terms (see sql/checks/tokenisation_check.sql).
+- Embeddings cover about the first 256 tokens of a description (about 41% of a description on average).
+
+## Evaluation (Phase 6)
+
+The harness compares four variants on the 20 entries of eval/queries.yaml: fulltext, vector, hybrid
+(depth 50) and hybrid_rerank (the same 50 candidates, reranked). It imports the production functions and never
+writes to the jobs table. The frozen configuration is in eval/FROZEN_CONFIG.md and is printed in results.md.
+It runs in the app container (PyYAML is installed from requirements-eval.txt; ./eval is mounted read-write).
+
+1. Build the pool: `docker compose exec app python -m eval.build_pool`. It writes eval/pool.csv (the union of the
+   four top-10 lists per query, shuffled with a fixed seed, no variant, rank or score columns) and
+   eval/runs.json (the answer key: do not open it until you have finished labelling). It prints the pool size per
+   query and how many items 1, 2, 3 or 4 variants returned. It refuses to overwrite pool.csv if eval/labels.csv
+   exists, unless you pass --force.
+2. Label: copy pool.csv to eval/labels.csv and fill the `label` column with 0, 1 or 2 (optional `comment`),
+   following eval/LABELING_GUIDE.md.
+3. Run: `docker compose exec app python -m eval.run_eval`. It needs no database. It refuses if any pool item has
+   no label in {0, 1, 2} and lists the missing count per query. `--live` also recomputes the runs from the
+   database and reports any difference from runs.json. It writes eval/results.md.
+
+Metrics (written from scratch in eval/metrics.py): NDCG@10 with gain 2^label - 1 and the ideal DCG taken from
+all labelled items of the query; MRR@10 (first item with label >= 1); Recall@10, which is POOL recall (relevant
+items in the top 10 divided by relevant items in the whole pool, not recall over the index). A strict version
+counts only label 2 as relevant. A query with no relevant item in its pool is excluded from every mean.
+
+Limitations: the pool is built from the same four systems it then scores, so pooled labels from one labeller
+can favour them; 20 queries are too few for significance claims, and none are made.

@@ -279,3 +279,37 @@ Matched skills are a set intersection in code, so the explanation can never be i
 ### Functions to re-implement from memory
 `hybrid_norm`, `jaccard`, `recency`, `location_score`, `rerank` (including the sort key), `strip_seniority`,
 `query_a` / `query_c`, `hybrid_fuse`, `profile_from_json`.
+
+## Phase 6: evaluation harness
+
+### What was built and why
+`eval/runs.py` runs the four variants (fulltext, vector, hybrid, hybrid_rerank) for each of the 20 queries by
+calling the production functions, read-only. `eval/build_pool.py` takes the union of the four top-10 lists,
+shuffles it with a fixed seed and writes pool.csv with no variant, rank or score, so the labeller cannot see
+which system returned an item. The answer key (the runs) goes to runs.json. `eval/metrics.py` has NDCG, MRR and
+recall written by hand. `eval/run_eval.py` joins runs.json with labels.csv, refuses to run with unlabelled
+items, and writes results.md. It needs no database, so the numbers can be recomputed from two files.
+
+### Trade-offs
+- Pooling labels only the union of the top 10s, not the whole index. It is cheap, but items no variant returned
+  are never judged, and Recall is relative to the pool.
+- One labeller, 20 queries: no inter-annotator check and no significance tests. The results describe this
+  sample only.
+- NDCG takes its ideal ranking from the whole pool, so a variant is not rewarded for a small list.
+- Everything frozen before labelling (weights, k, depth, query rule, queries) so results cannot be tuned on.
+
+### The 3 hardest interview questions
+1. Why shuffle the pool? If the file were ordered by variant or rank, the labeller would see which system
+   ranks an item first and the labels would be biased towards the earlier items (anchoring). A fixed seed keeps
+   the file reproducible, and no variant, rank or score column is written at all.
+2. Why NDCG? The labels are graded (0, 1, 2) and position matters. NDCG rewards a label-2 item more than a
+   label-1 item (gain 2^label - 1) and rewards it more near the top (discount 1 / log2(i + 1)). Dividing by the
+   ideal DCG makes queries with different numbers of relevant items comparable. MRR looks at the first hit only
+   and recall ignores order, so they are reported next to it.
+3. What is pooling bias? Only items that some system returned get labelled; unlabelled items count as not
+   relevant. The systems under test built the pool, so a new system that finds good items outside it would be
+   punished, and the systems that built it look better than they are. With one labeller and 20 queries there is
+   no way to measure the size of this effect, so no significance claim is made.
+
+### Functions to re-implement from memory
+`ndcg_at_k` (with `dcg`), `mrr_at_k`, `recall_at_k`.
