@@ -6,3 +6,8 @@ data
 **/__pycache__
 .pytest_cache
 *.zip
+# Phase 6 outputs and labels are never baked into the image (they are mounted)
+eval/pool.csv
+eval/labels.csv
+eval/runs.json
+eval/results.md
